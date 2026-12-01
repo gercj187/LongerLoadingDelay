@@ -2,6 +2,12 @@
 	"Releases": [
 		{
 			"Id": "LongerLoadingDelay",
+			"Version": "2.03.00",
+			"DownloadUrl": "https://github.com/gercj187/LongerLoadingDelay/releases/download/LongerLoadingDelay/LongerLoadingDelay_v2.03.00.zip",
+			"changelog": "multiplayer client settings hotfix"
+		},
+		{
+			"Id": "LongerLoadingDelay",
 			"Version": "2.02.00",
 			"DownloadUrl": "https://github.com/gercj187/LongerLoadingDelay/releases/download/LongerLoadingDelay/LongerLoadingDelay_v2.02.00.zip"
 		}
