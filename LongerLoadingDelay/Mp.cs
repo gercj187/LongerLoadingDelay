@@ -79,7 +79,7 @@ namespace LongerLoadingDelay
 				var multiplayer = UnityModManager.FindMod(MultiplayerModId);
 				if (multiplayer == null || !multiplayer.Enabled)
 				{
-					modEntry.Logger.Log("Multiplayer mod not installed/enabled → single player mode.");
+					modEntry.Logger.Log("Multiplayer available: False (single player mode)");
 					return true;
 				}
 

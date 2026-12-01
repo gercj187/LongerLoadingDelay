@@ -101,7 +101,8 @@ namespace LongerLoadingDelay
 				if (idx < 0)
 					return;
 
-				bool want = Main.Enabled && Main.Settings.RadioLoadStatus;
+				// nur anbieten, wenn es etwas anzuzeigen gibt (sonst springt A/B einfach darüber hinweg)
+				bool want = Main.Enabled && Main.Settings.RadioLoadStatus && HasAnythingToShow();
 
 				if (want)
 				{
@@ -116,6 +117,23 @@ namespace LongerLoadingDelay
 			{
 				// nicht kritisch
 			}
+		}
+
+		private static bool HasAnythingToShow()
+		{
+			var seqs = LoadingService.Sequences;
+			if (seqs.Count == 0)
+				return false;
+
+			if (!FilterMine)
+				return true;
+
+			ScanMyJobs();
+			foreach (var q in seqs)
+				if (!seenJobs.Contains(q.JobId) || myJobs.Contains(q.JobId))
+					return true;
+
+			return false;
 		}
 
 		// =========================

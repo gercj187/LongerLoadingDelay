@@ -70,6 +70,22 @@ namespace LongerLoadingDelay
 				if (hostTime)
 					return hostRate;
 
+				// wird pro Frame oft abgefragt (Countdowns, Tabelle, Funkgerät) → einmal pro Frame rechnen
+				if (Time.frameCount == rateFrame)
+					return rateCache;
+
+				rateFrame = Time.frameCount;
+				rateCache = ComputeExactRate();
+				return rateCache;
+			}
+		}
+
+		private static int rateFrame = -1;
+		private static float? rateCache;
+
+		private static float? ComputeExactRate()
+		{
+			{
 				if (!todTypeSearched)
 				{
 					todTypeSearched = true;
@@ -77,8 +93,8 @@ namespace LongerLoadingDelay
 
 					if (todTimeType != null)
 					{
-						dayLengthMember = (MemberInfo?)AccessTools.Field(todTimeType, "DayLengthInMinutes") ?? AccessTools.Property(todTimeType, "DayLengthInMinutes");
-						progressMember = (MemberInfo?)AccessTools.Field(todTimeType, "ProgressTime") ?? AccessTools.Property(todTimeType, "ProgressTime");
+						dayLengthMember = FindMember(todTimeType, "DayLengthInMinutes");
+						progressMember = FindMember(todTimeType, "ProgressTime");
 					}
 
 					Main.Log($" Clock: TOD_Time {(todTimeType != null ? "found" : "NOT found")}, DayLengthInMinutes {(dayLengthMember != null ? "found" : "NOT found")}");
@@ -136,6 +152,25 @@ namespace LongerLoadingDelay
 		private static FieldInfo? skyField;
 		private static bool skyFieldSearched;
 
+		// =========================
+		// REFLECTION-CACHE
+		// =========================
+		// Bewusst GetField/GetProperty statt AccessTools: AccessTools schreibt bei "nicht gefunden" eine Warnung ins Log,
+		// und diese Abfragen laufen sehr oft. Ergebnisse (auch "nicht vorhanden") werden je Typ+Name gemerkt.
+		private const BindingFlags AnyMember = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
+		private static readonly Dictionary<(Type, string), MemberInfo?> memberCache = new();
+		private static readonly Dictionary<Type, Func<object, float?>?> floatReaders = new();
+
+		private static MemberInfo? FindMember(Type t, string name)
+		{
+			if (memberCache.TryGetValue((t, name), out var m))
+				return m;
+
+			m = (MemberInfo?)t.GetField(name, AnyMember) ?? t.GetProperty(name, AnyMember);
+			memberCache[(t, name)] = m;
+			return m;
+		}
+
 		// float, oder ein Wrapper wie OverridableValue<float> (impliziter Operator / CurrentValue / Value)
 		private static float? ToFloat(object? v)
 		{
@@ -147,18 +182,28 @@ namespace LongerLoadingDelay
 			}
 
 			var t = v.GetType();
+			if (!floatReaders.TryGetValue(t, out var reader))
+			{
+				reader = BuildFloatReader(t);
+				floatReaders[t] = reader;
+			}
 
+			return reader?.Invoke(v);
+		}
+
+		private static Func<object, float?>? BuildFloatReader(Type t)
+		{
 			foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.Static))
 			{
 				if (m.Name == "op_Implicit" && m.ReturnType == typeof(float) && m.GetParameters().Length == 1)
-					return (float)m.Invoke(null, new[] { v });
+					return o => (float)m.Invoke(null, new[] { o });
 			}
 
 			foreach (string name in new[] { "CurrentValue", "Value", "RealValue" })
 			{
-				var member = (MemberInfo?)AccessTools.Property(t, name) ?? AccessTools.Field(t, name);
-				if (member != null && GetValue(member, v) is float f2)
-					return f2;
+				var member = FindMember(t, name);
+				if (member != null)
+					return o => GetValue(member, o) is float f ? f : (float?)null;
 			}
 
 			return null;
@@ -172,24 +217,24 @@ namespace LongerLoadingDelay
 				if (!skyFieldSearched)
 				{
 					skyFieldSearched = true;
-					skyField = todTimeType != null ? AccessTools.Field(todTimeType, "sky") : null;
+					skyField = todTimeType?.GetField("sky", AnyMember);
 				}
 
 				var sky = skyField?.GetValue(todTimeObj);
 				if (sky == null)
 					return false;
 
-				var cycleMember = (MemberInfo?)AccessTools.Field(sky.GetType(), "Cycle") ?? AccessTools.Property(sky.GetType(), "Cycle");
+				var cycleMember = FindMember(sky.GetType(), "Cycle");
 				var cycle = cycleMember != null ? GetValue(cycleMember, sky) : null;
 				if (cycle == null)
 					return false;
 
-				var hourMember = (MemberInfo?)AccessTools.Field(cycle.GetType(), "Hour") ?? AccessTools.Property(cycle.GetType(), "Hour");
+				var hourMember = FindMember(cycle.GetType(), "Hour");
 				var hour = hourMember != null ? GetValue(hourMember, cycle) : null;
 				if (hour == null)
 					return false;
 
-				var ovMember = (MemberInfo?)AccessTools.Property(hour.GetType(), "IsOverridden") ?? AccessTools.Field(hour.GetType(), "IsOverridden");
+				var ovMember = FindMember(hour.GetType(), "IsOverridden");
 				return ovMember != null && GetValue(ovMember, hour) is bool b && b;
 			}
 			catch

@@ -106,6 +106,7 @@ namespace LongerLoadingDelay
 
 			var inv = CultureInfo.InvariantCulture;
 
+			CaptureArea();		// Breite/Lage des Settings-Bereichs für den Tooltip merken
 			DrawClockWarning();
 
 			// Multiplayer-Client: spielrelevante Einstellungen kommen vom Host → ausblenden
@@ -331,7 +332,7 @@ namespace LongerLoadingDelay
 		// =========================
 		// GUI-HELFER
 		// =========================
-		private static GUIStyle? tipIconStyle, tipBoxStyle;
+		private static GUIStyle? tipIconStyle;
 
 		// "?" mit Tooltip
 		private static void Tip(string tip)
@@ -358,48 +359,53 @@ namespace LongerLoadingDelay
 			return value;
 		}
 
-		// Tooltip zuletzt zeichnen (liegt über allem); danach leeren, damit der Mod Manager ihn nicht doppelt zeigt
-		private static void DrawTooltip()
+		// Bezeichnung + "?" direkt dahinter, in fester Breite (danach folgen Slider und Wert)
+		private static void LabelWithTip(string label, string tip)
 		{
-			string tip = GUI.tooltip;
-			if (string.IsNullOrEmpty(tip) || Event.current.type != EventType.Repaint)
+			GUILayout.BeginHorizontal(GUILayout.Width(LabelWidth));
+			GUILayout.Label(label, GUILayout.ExpandWidth(false));
+			Tip(tip);
+			GUILayout.FlexibleSpace();
+			GUILayout.EndHorizontal();
+		}
+
+		private const float LabelWidth = 380f;
+
+		// Settings-Bereich in Bildschirm-Koordinaten (GUI-Raum des Mod Managers)
+		private static Rect settingsArea;
+
+		private static void CaptureArea()
+		{
+			Rect r = GUILayoutUtility.GetRect(0f, 0f, GUILayout.ExpandWidth(true));
+			if (Event.current.type != EventType.Repaint || r.width < 10f)
 				return;
 
-			tipBoxStyle ??= new GUIStyle(GUI.skin.label)
-			{
-				wordWrap = true,
-				richText = true,
-				alignment = TextAnchor.UpperLeft,
-				padding = new RectOffset(10, 10, 8, 8),
-				normal = { textColor = new Color(0.95f, 0.95f, 0.95f) }
-			};
+			Vector2 p = GUIUtility.GUIToScreenPoint(new Vector2(r.x, r.y));
+			settingsArea = new Rect(p.x, p.y, r.width, 0f);
+		}
 
-			const float width = 460f;
-			var content = new GUIContent(tip);
-			float height = tipBoxStyle.CalcHeight(content, width);
+		// Tooltip NICHT hier zeichnen (der Mod Manager zeichnet danach noch darüber),
+		// sondern an das Overlay übergeben, das ein eigenes Fenster ganz vorne zeichnet.
+		private static void DrawTooltip()
+		{
+			if (Event.current.type != EventType.Repaint)
+				return;
 
-			Vector2 m = Event.current.mousePosition;
-			float x = m.x > width + 40f ? m.x - width - 12f : m.x + 18f;		// "?" stehen rechts → Box links davon
-			var rect = new Rect(x, m.y + 12f, width, height);
+			string tip = GUI.tooltip;
+			GUI.tooltip = string.Empty;		// leeren, damit der Mod Manager ihn nicht selbst zeigt
+			if (string.IsNullOrEmpty(tip))
+				return;
 
-			Color old = GUI.color;
-			GUI.color = new Color(0f, 0f, 0f, 0.92f);
-			GUI.DrawTexture(rect, Texture2D.whiteTexture);
-			GUI.color = new Color(1f, 0.8f, 0.3f, 0.9f);
-			GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width, 2f), Texture2D.whiteTexture);
-			GUI.color = old;
-
-			GUI.Label(rect, content, tipBoxStyle);
-			GUI.tooltip = string.Empty;
+			Vector2 mouse = GUIUtility.GUIToScreenPoint(Event.current.mousePosition);
+			TooltipOverlay.Show(tip, mouse, settingsArea, TooltipOverlay.ManagerWindowRect(), GUI.matrix, GUI.skin);
 		}
 
 		private static int IntSlider(string label, int value, int min, int max, int step, string valueText, string tip = "")
 		{
 			GUILayout.BeginHorizontal();
-			GUILayout.Label(label, GUILayout.Width(380));
+			LabelWithTip(label, tip);
 			float raw = GUILayout.HorizontalSlider(value, min, max, GUILayout.Width(220));
 			GUILayout.Label(" " + valueText, GUILayout.ExpandWidth(false));
-			Tip(tip);
 			GUILayout.FlexibleSpace();
 			GUILayout.EndHorizontal();
 
@@ -410,10 +416,9 @@ namespace LongerLoadingDelay
 		private static float StepSlider(string label, float value, float min, float max, float step, string valueText, string tip = "")
 		{
 			GUILayout.BeginHorizontal();
-			GUILayout.Label(label, GUILayout.Width(380));
+			LabelWithTip(label, tip);
 			float raw = GUILayout.HorizontalSlider(value, min, max, GUILayout.Width(220));
 			GUILayout.Label(" " + valueText, GUILayout.ExpandWidth(false));
-			Tip(tip);
 			GUILayout.FlexibleSpace();
 			GUILayout.EndHorizontal();
 
@@ -423,10 +428,9 @@ namespace LongerLoadingDelay
 		private static float FloatSlider(string label, float value, float min, float max, float step, string tip = "")
 		{
 			GUILayout.BeginHorizontal();
-			GUILayout.Label(label, GUILayout.Width(380));
+			LabelWithTip(label, tip);
 			float raw = GUILayout.HorizontalSlider(value, min, max, GUILayout.Width(220));
 			GUILayout.Label($" x{value:0.00}", GUILayout.ExpandWidth(false));
-			Tip(tip);
 			GUILayout.FlexibleSpace();
 			GUILayout.EndHorizontal();
 
@@ -546,10 +550,9 @@ namespace LongerLoadingDelay
 		private static float DelaySlider(string label, float value, string valueText, string tip)
 		{
 			GUILayout.BeginHorizontal();
-			GUILayout.Label(label, GUILayout.Width(380));
+			LabelWithTip(label, tip);
 			float raw = GUILayout.HorizontalSlider(value, DelayMin, DelayMax, GUILayout.Width(220));
 			GUILayout.Label(" " + valueText, GUILayout.ExpandWidth(false));
-			Tip(tip);
 			GUILayout.FlexibleSpace();
 			GUILayout.EndHorizontal();
 			return SnapDelay(raw);

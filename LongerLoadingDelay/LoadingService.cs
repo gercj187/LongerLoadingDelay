@@ -220,7 +220,9 @@ namespace LongerLoadingDelay
 			if (measured < MinPlausibleClockRate || measured > MaxPlausibleClockRate)
 				return;
 
-			var s = Main.Settings;
+			// Messwert gehört zu den LOKALEN Einstellungen (im MP-Client ist Main.Settings eine Host-Kopie,
+			// die nie gespeichert werden darf)
+			var s = Main.LocalSettings;
 			float old = s.ClockRate;
 
 			// Große Abweichung erst nach 3 übereinstimmenden Messungen übernehmen (z. B. Schwierigkeit geändert)
@@ -238,6 +240,8 @@ namespace LongerLoadingDelay
 
 			outlierCount = 0;
 			s.ClockRate = old <= 0.0001f ? measured : Mathf.Lerp(old, measured, 0.3f);
+			if (!ReferenceEquals(Main.Settings, s))
+				Main.Settings.ClockRate = s.ClockRate;
 
 			// selten speichern: einmal pro Sitzung oder bei deutlicher Änderung
 			if (!rateSavedThisSession || Mathf.Abs(s.ClockRate - old) > old * 0.1f)
